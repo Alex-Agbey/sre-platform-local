@@ -1,0 +1,25 @@
+# LitmusChaos: saturate CPU on api-gateway pods to confirm the HPA scales out
+# (3 -> up to 20 replicas) and that requests don't error during the scale-up window.
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: api-gateway-cpu-hog
+  namespace: sre-tools
+spec:
+  appinfo:
+    appns: production
+    applabel: "app=api-gateway"
+    appkind: deployment
+  engineState: active
+  chaosServiceAccount: litmus-admin
+  experiments:
+    - name: pod-cpu-hog
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "180"
+            - name: CPU_CORES
+              value: "1"
+            - name: PODS_AFFECTED_PERC
+              value: "50"

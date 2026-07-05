@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+  namespace: production
+spec:
+  type: ClusterIP
+  selector:
+    app: payment-service   # no version selector -> load-balances stable + canary
+  ports:
+    - name: http
+      port: 5002
+      targetPort: 5002
+
+# Redis has auth disabled in this local/portfolio setup (see terraform/main.tf),
+# so there's no Secret to reference here. Enable Redis auth and add a
+# secretKeyRef the same way user-service does for Postgres if you want this
+# closer to a production-realistic setup.

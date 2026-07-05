@@ -1,0 +1,24 @@
+# Lints and validates Terraform on every PR that touches it. Doesn't apply —
+# that happens inside sre-deploy.yml against an ephemeral cluster, so there's
+# no persistent cloud infra (and no cloud bill) to manage here.
+name: Terraform Validate
+
+on:
+  pull_request:
+    paths: ["terraform/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check
+      - run: terraform init -backend=false
+      - run: terraform validate

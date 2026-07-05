@@ -1,0 +1,76 @@
+# Multi-window, multi-burn-rate alerts (Google SRE workbook style) so we page
+# on fast, severe budget burn but only ticket on slow, sustained burn.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo-burn-rate-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: burn-rate.availability
+      rules:
+        - alert: AvailabilitySLOFastBurn
+          expr: |
+            slo:availability_ratio:rate5m < (1 - 14.4 * 0.005)
+          for: 2m
+          labels:
+            severity: page
+          annotations:
+            summary: "Fast error-budget burn on {{ $labels.endpoint }}"
+            description: "Availability is burning the 30d error budget at >14.4x — will exhaust it in <2h if sustained. See runbooks/HighErrorRate.md."
+            runbook_url: "runbooks/HighErrorRate.md"
+
+        - alert: AvailabilitySLOSlowBurn
+          expr: |
+            slo:availability_ratio:rate5m < (1 - 3 * 0.005)
+          for: 1h
+          labels:
+            severity: ticket
+          annotations:
+            summary: "Slow error-budget burn on {{ $labels.endpoint }}"
+            description: "Sustained low-grade error rate over 1h+. Investigate before it becomes a page. See runbooks/HighErrorRate.md."
+            runbook_url: "runbooks/HighErrorRate.md"
+
+    - name: burn-rate.latency
+      rules:
+        - alert: LatencySLOBreach
+          expr: |
+            slo:latency_target_met_ratio:rate5m < 0.95
+          for: 10m
+          labels:
+            severity: page
+          annotations:
+            summary: "p95 latency SLO breached on {{ $labels.endpoint }}"
+            description: "Fewer than 95% of requests are completing under 300ms for 10m+. See runbooks/HighLatency.md."
+            runbook_url: "runbooks/HighLatency.md"
+
+    - name: canary-safety
+      rules:
+        - alert: CanaryErrorRateHigh
+          expr: |
+            slo:canary_error_ratio:rate5m > 0.01
+            and
+            slo:canary_error_ratio:rate5m > (slo:stable_error_ratio:rate5m * 2)
+          for: 3m
+          labels:
+            severity: page
+            action: auto-rollback
+          annotations:
+            summary: "Canary error rate significantly worse than stable"
+            description: "Canary error rate {{ $value | humanizePercentage }} exceeds 1% and is 2x+ the stable version's rate. CI/CD pipeline should auto-rollback."
+            runbook_url: "runbooks/HighErrorRate.md"
+
+    - name: pod-health
+      rules:
+        - alert: PodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="production"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: page
+          annotations:
+            summary: "Pod {{ $labels.pod }} is crash-looping"
+            description: "Container {{ $labels.container }} in {{ $labels.pod }} has restarted more than 3 times in 15m. See runbooks/PodCrashLoop.md."
+            runbook_url: "runbooks/PodCrashLoop.md"

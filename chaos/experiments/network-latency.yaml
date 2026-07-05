@@ -1,0 +1,25 @@
+# LitmusChaos: inject network latency between api-gateway and user-service to
+# validate timeouts, circuit breaking, and that alerts fire on the latency SLO.
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: user-service-network-latency
+  namespace: sre-tools
+spec:
+  appinfo:
+    appns: production
+    applabel: "app=user-service"
+    appkind: deployment
+  engineState: active
+  chaosServiceAccount: litmus-admin
+  experiments:
+    - name: pod-network-latency
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "120"
+            - name: NETWORK_LATENCY
+              value: "2000"   # milliseconds
+            - name: PODS_AFFECTED_PERC
+              value: "50"

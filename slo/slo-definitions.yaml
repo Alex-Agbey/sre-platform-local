@@ -1,0 +1,58 @@
+# Prometheus recording rules implementing three SLOs:
+#   1. Availability  — 99.5% of requests succeed (non-5xx) over 30d
+#   2. Latency       — 95% of requests complete under 300ms over 30d
+#   3. Canary error  — canary version error rate checked in CI (see alert_rules.yml)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo-recording-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: slo.availability
+      interval: 30s
+      rules:
+        - record: slo:requests_total:rate5m
+          expr: sum(rate(http_requests_total[5m])) by (endpoint)
+        - record: slo:requests_errors:rate5m
+          expr: sum(rate(http_requests_total{status_code=~"5.."}[5m])) by (endpoint)
+        - record: slo:availability_ratio:rate5m
+          expr: |
+            1 - (
+              slo:requests_errors:rate5m
+              /
+              slo:requests_total:rate5m
+            )
+        - record: slo:availability_error_budget_30d
+          expr: |
+            1 - (0.995) # 99.5% target; remaining rules compare burn rate against this budget
+
+    - name: slo.latency
+      interval: 30s
+      rules:
+        - record: slo:latency_p95:5m
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(http_request_duration_seconds_bucket[5m])) by (le, endpoint)
+            )
+        - record: slo:latency_target_met_ratio:rate5m
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{le="0.3"}[5m])) by (endpoint)
+            /
+            sum(rate(http_request_duration_seconds_count[5m])) by (endpoint)
+
+    - name: slo.canary
+      interval: 15s
+      rules:
+        - record: slo:canary_error_ratio:rate5m
+          expr: |
+            sum(rate(http_requests_total{version="canary",status_code=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{version="canary"}[5m]))
+        - record: slo:stable_error_ratio:rate5m
+          expr: |
+            sum(rate(http_requests_total{version="stable",status_code=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{version="stable"}[5m]))

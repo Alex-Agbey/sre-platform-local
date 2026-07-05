@@ -1,0 +1,16 @@
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/*.tfplan
+terraform/kubeconfig*
+
+# Local secrets / env
+.env
+*.pem
+
+# OS / editor
+.DS_Store
+.vscode/
+*.swp
